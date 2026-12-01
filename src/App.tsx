@@ -2220,10 +2220,10 @@ const Footer = () => {
         <div className="pt-16 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-10 text-[10px] font-black text-zinc-700 uppercase tracking-[0.5em]">
           <p>© 2026 MOMËL POS - TONSS PRODUCTION. TOUS DROITS RÉSERVÉS.</p>
           <div className="flex gap-16">
-            <span>DAKAR</span>
+            <span className="text-brand-red underline decoration-2 underline-offset-4 italic">DAKAR</span>
             <span>THIÈS</span>
             <span>MBOUR</span>
-            <span className="text-brand-red underline decoration-2 underline-offset-4 italic">ZIGUINCHOR</span>
+            <span>ZIGUINCHOR</span>
           </div>
         </div>
       </div>
