@@ -1050,21 +1050,6 @@ const RegistrationModal = ({ isOpen, onClose, initialPlan = 'essai' }: { isOpen:
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black text-zinc-600 uppercase tracking-[0.4em] px-1">WhatsApp</label>
-                    <div className="relative group">
-                      <Phone className="absolute left-6 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-600 group-focus-within:text-brand-red transition-colors" />
-                      <input 
-                        required
-                        type="tel"
-                        placeholder="7x xxx xx xx"
-                        className="w-full bg-zinc-950 border border-white/5 focus:border-brand-red outline-none rounded-xl py-4 pl-14 pr-4 text-white transition-all text-xs font-bold shadow-inner"
-                        value={formData.telephone}
-                        onChange={e => setFormData({...formData, telephone: e.target.value})}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
                     <label className="text-[10px] font-black text-zinc-600 uppercase tracking-[0.4em] px-1">Mot de passe</label>
                     <div className="relative group">
                       <Lock className="absolute left-6 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-600 group-focus-within:text-brand-red transition-colors" />
@@ -3462,10 +3447,6 @@ const CustomerDashboard = ({ userData, onLogout, onOpenPricing }: { userData: an
                         <div className="space-y-3">
                           <label className="text-[10px] font-black text-zinc-600 uppercase tracking-[0.4em] px-1 italic">Ville <span className="text-brand-red">*</span></label>
                           <input type="text" defaultValue="Dakar" className="w-full bg-zinc-950 border border-white/5 focus:border-brand-red outline-none rounded-xl py-4 px-6 text-white text-xs font-bold transition-all shadow-inner italic" />
-                        </div>
-                        <div className="space-y-3">
-                          <label className="text-[10px] font-black text-zinc-600 uppercase tracking-[0.4em] px-1 italic">Téléphone Pro <span className="text-brand-red">*</span></label>
-                          <input type="tel" defaultValue={userData?.telephone} className="w-full bg-zinc-950 border border-white/5 focus:border-brand-red outline-none rounded-xl py-4 px-6 text-white text-xs font-bold transition-all shadow-inner italic" />
                         </div>
                       </div>
                       <div className="space-y-3">
