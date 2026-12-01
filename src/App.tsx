@@ -2529,7 +2529,7 @@ const AdminTab = ({ activeSubTab }: { activeSubTab: string }) => {
             <div className="bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-[3rem] overflow-hidden shadow-2xl p-8 space-y-6">
               <div className="flex justify-between items-center">
                 <h4 className="text-xl font-black text-white font-syne uppercase italic tracking-tighter">Commerçants Enregistrés sur le Site ({boutiquesList.length})</h4>
-                <span className="px-4 py-2 bg-emerald-500/10 text-emerald-500 rounded-xl text-[10px] font-black uppercase">Synchro Firestore OK</span>
+                <span className="px-4 py-2 bg-emerald-500/10 text-emerald-500 rounded-xl text-[10px] font-black uppercase">Synchro Supabase OK</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
@@ -2572,7 +2572,7 @@ const AdminTab = ({ activeSubTab }: { activeSubTab: string }) => {
                 </div>
                 <div>
                   <h4 className="text-2xl font-black text-white font-syne uppercase italic tracking-tighter">Application Flutter (momelpos-app)</h4>
-                  <p className="text-zinc-500 text-xs font-bold uppercase tracking-widest mt-1">Liaison multi-plateforme en temps réel avec la base Firestore</p>
+                  <p className="text-zinc-500 text-xs font-bold uppercase tracking-widest mt-1">Liaison multi-plateforme en temps réel avec Supabase</p>
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -2930,7 +2930,7 @@ const AdminTab = ({ activeSubTab }: { activeSubTab: string }) => {
                 {[
                   { time: "Il y a 5 min", type: "INFO", text: "Synchronisation réussie avec l'app Flutter pour boutique ID: X4g0..." },
                   { time: "Il y a 22 min", type: "SUCCESS", text: "Nouvelle inscription licence découverte (Essai 14 jours)." },
-                  { time: "Il y a 1h", type: "INFO", text: "Vérification des règles de sécurité Firestore OK." },
+                  { time: "Il y a 1h", type: "INFO", text: "Vérification des politiques RLS Supabase OK." },
                 ].map((log, i) => (
                   <div key={i} className="bg-zinc-950 p-5 rounded-2xl border border-white/5 flex items-center justify-between">
                     <div className="flex items-center gap-4">
@@ -2980,7 +2980,7 @@ const CustomerDashboard = ({ userData, onLogout, onOpenPricing }: { userData: an
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
-    // Trigger sync animation when userData changes (real-time updates from Firestore)
+    // Trigger sync animation when userData changes (real-time updates from Supabase)
     if (userData) {
       setIsSyncing(true);
       const timer = setTimeout(() => setIsSyncing(false), 2000);
