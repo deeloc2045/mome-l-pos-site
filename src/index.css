@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-syne: "Syne", sans-serif;
+  
+  --color-brand-red: #E11D48;
+  --color-brand-red-dark: #991B1B;
+  --color-dark-bg: #0A0A0A;
+  --color-dark-surface: #1A1A1A;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    @apply bg-dark-bg text-white;
+  }
+}
+
+.radial-glow {
+  background: radial-gradient(circle at center, rgba(225, 29, 72, 0.1) 0%, transparent 70%);
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(225, 29, 72, 0.5);
+}

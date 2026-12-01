@@ -1,0 +1,6 @@
+{
+  "name": "Momël POS",
+  "description": "La solution de caisse tout-en-un, ultra-simple, 100 % adaptée aux commerçants et restaurateurs du Sénégal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

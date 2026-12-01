@@ -1,0 +1,75 @@
+{
+  "entities": {
+    "boutique": {
+      "title": "Boutique",
+      "description": "Représente une boutique utilisant Momël POS.",
+      "type": "object",
+      "properties": {
+        "boutique_nom": {
+          "type": "string",
+          "description": "Le nom de la boutique.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "telephone": {
+          "type": "string",
+          "description": "Le numéro de téléphone WhatsApp du commerçant.",
+          "pattern": "^\\+?[0-9]{7,15}$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["commercant", "admin"],
+          "description": "Le rôle de l'utilisateur."
+        },
+        "secteur_activite": {
+          "type": "string",
+          "enum": ["restaurant", "boutique", "coiffure", "autre"],
+          "description": "Le secteur d'activité de la boutique."
+        },
+        "statut_licence": {
+          "type": "string",
+          "enum": ["essai", "actif", "expire"],
+          "description": "L'état actuel de la licence."
+        },
+        "plan_type": {
+          "type": "string",
+          "enum": ["essai", "mensuel", "annuel", "vie"],
+          "description": "Le type de plan d'abonnement."
+        },
+        "max_terminaux": {
+          "type": "number",
+          "description": "Nombre maximum de terminaux autorisés."
+        },
+        "date_expiration": {
+          "type": "string",
+          "format": "date-time",
+          "description": "La date à laquelle la licence ou l'essai expire."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "L'UID Firebase de l'utilisateur propriétaire."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de création du compte."
+        }
+      },
+      "required": ["boutique_nom", "telephone", "role", "statut_licence", "date_expiration", "ownerId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "boutiques/{boutiqueId}": {
+      "schema": "boutique",
+      "description": "Collection principale des boutiques."
+    },
+    "users/{userId}": {
+      "schema": "boutique",
+      "description": "Miroir utilisateur pour la synchronisation du profil et de la licence."
+    },
+    "paiements/{paymentId}": {
+      "schema": "boutique",
+      "description": "Historique des transactions et règlements d'abonnements (Option A et PayTech)."
+    }
+  }
+}
