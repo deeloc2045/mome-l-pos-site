@@ -131,10 +131,12 @@ const Navbar = ({ onOpenTrial, onOpenLogin }: { onOpenTrial: () => void, onOpenL
     <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${scrolled ? 'bg-dark-bg/95 backdrop-blur-xl border-b border-white/5 py-2' : 'bg-transparent py-4'}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16 items-center">
-          <div className="flex items-center gap-2">
-            <div className="w-10 h-10 bg-brand-red rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(225,29,72,0.4)]">
-              <Zap className="text-white w-6 h-6 fill-white" />
-            </div>
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/logo.jpg"
+              alt="Momël POS"
+              className="w-10 h-10 rounded-xl object-cover shadow-[0_0_20px_rgba(225,29,72,0.3)] border border-white/10"
+            />
             <span className="text-2xl font-black tracking-tighter text-white font-syne uppercase italic">Momël POS</span>
           </div>
 
@@ -2177,9 +2179,11 @@ const Footer = () => {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-24 mb-32">
           <div className="col-span-1 md:col-span-1 space-y-12">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 bg-brand-red rounded-2xl flex items-center justify-center shadow-lg">
-                <Zap className="text-white w-7 h-7 fill-white" />
-              </div>
+              <img
+                src="/logo.jpg"
+                alt="Momël POS"
+                className="w-12 h-12 rounded-2xl object-cover shadow-lg border border-white/10"
+              />
               <span className="text-3xl font-black tracking-tighter text-white font-syne uppercase italic">Momël POS</span>
             </div>
             <p className="text-zinc-600 font-bold text-lg leading-relaxed italic">
@@ -3013,9 +3017,11 @@ const CustomerDashboard = ({ userData, onLogout, onOpenPricing }: { userData: an
       {/* Sidebar */}
       <aside className="w-72 bg-[#0C0C14] border-r border-white/5 flex flex-col shrink-0">
         <div className="p-8 flex items-center gap-3">
-          <div className="w-10 h-10 bg-brand-red rounded-xl flex items-center justify-center shadow-lg">
-            <Zap className="text-white w-6 h-6 fill-white" />
-          </div>
+          <img
+            src="/logo.jpg"
+            alt="Momël POS"
+            className="w-10 h-10 rounded-xl object-cover shadow-lg border border-white/10"
+          />
           <span className="text-xl font-black tracking-tighter text-white font-syne uppercase italic">Momël POS</span>
         </div>
 
