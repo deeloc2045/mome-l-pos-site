@@ -2158,6 +2158,13 @@ const FAQ = () => {
 const Footer = () => {
   const [legalType, setLegalType] = useState<'privacy' | 'cgu' | 'legal' | null>(null);
 
+  const navigateLegal = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
+    e.preventDefault();
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <footer className="bg-dark-bg pt-48 pb-20 px-4 sm:px-6 lg:px-8 border-t border-white/5">
       <div className="max-w-7xl mx-auto">
@@ -2206,9 +2213,9 @@ const Footer = () => {
           <div className="space-y-10">
             <h4 className="font-black text-white uppercase text-xs tracking-[0.5em] italic">INFO</h4>
             <ul className="space-y-6 text-sm font-black text-zinc-600 uppercase tracking-[0.2em]">
-              <li><button onClick={() => setLegalType('privacy')} className="hover:text-brand-red transition-colors italic text-left uppercase">Confidentialité</button></li>
-              <li><button onClick={() => setLegalType('cgu')} className="hover:text-brand-red transition-colors italic text-left uppercase">Conditions (CGU)</button></li>
-              <li><button onClick={() => setLegalType('legal')} className="hover:text-brand-red transition-colors italic text-left uppercase">Mentions Légales</button></li>
+              <li><a href="/confidentialite" onClick={(e) => navigateLegal(e, '/confidentialite')} className="hover:text-brand-red transition-colors italic text-left uppercase block">Confidentialité</a></li>
+              <li><a href="/conditions" onClick={(e) => navigateLegal(e, '/conditions')} className="hover:text-brand-red transition-colors italic text-left uppercase block">Conditions (CGU)</a></li>
+              <li><a href="/mentions-legales" onClick={(e) => navigateLegal(e, '/mentions-legales')} className="hover:text-brand-red transition-colors italic text-left uppercase block">Mentions Légales</a></li>
               <li className="flex items-center gap-4 pt-6 border-t border-white/5">
                 <div className="w-3 h-3 bg-brand-red rounded-full animate-pulse" />
                 <span className="text-zinc-400">Dakar, Sénégal</span>
@@ -2241,88 +2248,124 @@ const Footer = () => {
   );
 };
 
+const LEGAL_CONTENT: Record<'privacy' | 'cgu' | 'legal', { title: string; text: string }> = {
+  privacy: {
+    title: 'Politique de Confidentialité',
+    text: `Dernière mise à jour : 1er Décembre 2026
+    
+    Chez Momël POS, opérée par Tonss Production, la protection de vos données commerciales est notre priorité absolue. Cette politique détaille comment nous traitons vos informations.
+
+    1. DONNÉES COLLECTÉES
+    Nous collectons les données suivantes nécessaires à la gestion de votre point de vente :
+    - Informations de compte : Nom du commerce, secteur d'activité, email, mot de passe ou identifiant Google OAuth.
+    - Données opérationnelles : Inventaire des produits, prix de revient, prix de vente, historique des transactions.
+    - Gestion client : Noms des clients, numéros de téléphone, montants des dettes et crédits.
+    - Données techniques : Identifiants des terminaux utilisés pour la synchronisation.
+
+    2. FINALITÉS DU TRAITEMENT
+    Vos données sont utilisées exclusivement pour :
+    - Assurer le fonctionnement de la caisse tactile et la synchronisation entre vos appareils.
+    - Générer vos rapports financiers, calculs de bénéfices et analyses de stock.
+    - Faciliter l'envoi de rappels de dettes via WhatsApp à vos clients.
+    - Gérer la validité de votre licence et vous fournir un support technique.
+
+    3. STOCKAGE ET SÉCURITÉ
+    Vos données sont stockées de deux manières :
+    - Localement : Sur vos appareils pour permettre le fonctionnement 100% hors-ligne.
+    - Cloud : Synchronisées de manière sécurisée sur notre infrastructure PostgreSQL / Supabase dédiée avec chiffrement TLS/HTTPS et contrôle d'accès strict (RLS).
+    Nous ne partageons, ne vendons et ne louons jamais vos données commerciales à des tiers.
+
+    4. VOS DROITS (CDP SÉNÉGAL)
+    Conformément à la loi n° 2008-12 du 25 janvier 2008 relative à la protection des données à caractère personnel au Sénégal, vous disposez d'un droit d'accès, de rectification et de suppression de vos données. Pour toute demande, contactez : contact@momelpos.com.`
+  },
+  cgu: {
+    title: 'Conditions Générales (CGU)',
+    text: `Dernière mise à jour : 1er Décembre 2026
+
+    Bienvenue sur Momël POS. En utilisant notre service, vous acceptez les présentes conditions.
+
+    1. DESCRIPTION DU SERVICE
+    Momël POS est un logiciel de gestion de point de vente (SaaS) incluant une caisse tactile, une gestion de stock, un suivi des crédits et des outils analytiques. Le service est conçu pour fonctionner sans connexion internet permanente, avec une synchronisation Cloud optionnelle.
+
+    2. MODALITÉS DES LICENCES
+    L'accès au service est régi par différents plans :
+    - Essai Gratuit : 14 jours, limité à 1 terminal, sans engagement.
+    - Forfait Mensuel : 30 jours de service, limité à 3 terminaux.
+    - Forfait Annuel : 365 jours de service, limité à 6 terminaux, incluant l'installation.
+    - Licence à Vie : Accès permanent, limité à 15 terminaux, incluant toutes les options Pro.
+
+    3. RESPONSABILITÉS DE L'UTILISATEUR
+    L'utilisateur est seul responsable :
+    - De la confidentialité de ses identifiants de connexion.
+    - De la compatibilité de son matériel (Windows 10+ pour PC, Android pour mobiles).
+    - De la véracité des données saisies (comptabilité, stocks).
+    - Du respect des obligations fiscales liées à son activité commerciale.
+
+    4. PROPRIÉTÉ INTELLECTUELLE
+    L'ensemble du logiciel, le code source, les designs et la marque "Momël POS" sont la propriété exclusive de Tonss Production. Toute reproduction ou tentative de rétro-ingénierie est strictement interdite.
+
+    5. PAIEMENT ET RÉTRACTATION
+    Les paiements s'effectuent via les moyens mis à disposition (Wave, Orange Money, Carte via PayTech). Compte tenu de la nature numérique du service, aucun remboursement n'est possible après l'activation de la licence choisie.`
+  },
+  legal: {
+    title: 'Mentions Légales',
+    text: `ÉDITEUR DU SERVICE
+    
+    Nom de l'entreprise : Tonss Production
+    Forme juridique : Entreprise Individuelle
+    Siège social : Unité 02 des Parcelles Assainies, Dakar, Sénégal
+    Email : contact@momelpos.com
+    Téléphone : +221 75 337 91 63
+    Directeur de la publication : Responsable Tonss Production
+
+    PROPRIÉTÉ INDUSTRIELLE
+    Momël POS est une solution logicielle développée et éditée par Tonss Production.
+    Le site vitrine momelpos.com et l'application app.momelpos.com sont protégés par le droit d'auteur.
+
+    HÉBERGEMENT & INFRASTRUCTURE
+    Le stockage des données et l'hébergement de l'infrastructure Cloud (Supabase / Coolify) sont assurés sur des serveurs dédiés sécurisés avec chiffrement SSL/TLS et sauvegardes automatisées.
+
+    CONTACT
+    Pour toute question juridique ou demande de partenariat, veuillez nous contacter par email ou par courrier postal à notre siège de Dakar.`
+  }
+};
+
+const getLegalTypeFromPath = (pathname: string): 'privacy' | 'cgu' | 'legal' | null => {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  if (clean === '/confidentialite' || clean === '/privacy') return 'privacy';
+  if (clean === '/conditions' || clean === '/cgu' || clean === '/terms') return 'cgu';
+  if (clean === '/mentions-legales' || clean === '/legal') return 'legal';
+  return null;
+};
+
+const LegalPage = ({ type, onBackHome }: { type: 'privacy' | 'cgu' | 'legal'; onBackHome: () => void }) => {
+  const item = LEGAL_CONTENT[type];
+  return (
+    <main className="pt-36 pb-24 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto">
+      <div className="bg-zinc-900/60 border border-white/10 rounded-[2.5rem] p-8 md:p-14 shadow-2xl space-y-8">
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            onBackHome();
+          }}
+          className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-brand-red hover:text-white transition-colors"
+        >
+          ← Retour à l'accueil
+        </a>
+        <h1 className="text-3xl md:text-5xl font-black text-white font-syne uppercase italic tracking-tighter">
+          {item.title}
+        </h1>
+        <div className="text-zinc-300 font-medium leading-relaxed text-base md:text-lg whitespace-pre-line border-t border-white/10 pt-8">
+          {item.text}
+        </div>
+      </div>
+    </main>
+  );
+};
+
 const LegalModal = ({ isOpen, onClose, type }: { isOpen: boolean, onClose: () => void, type: 'privacy' | 'cgu' | 'legal' }) => {
-  const content = {
-    privacy: {
-      title: 'Politique de Confidentialité',
-      text: `Dernière mise à jour : 7 Octobre 2026
-      
-      Chez Momël POS, opérée par Tonss Production, la protection de vos données commerciales est notre priorité absolue. Cette politique détaille comment nous traitons vos informations.
-
-      1. DONNÉES COLLECTÉES
-      Nous collectons les données suivantes nécessaires à la gestion de votre point de vente :
-      - Informations de compte : Nom du commerce, secteur d'activité, email, numéro WhatsApp, mot de passe.
-      - Données opérationnelles : Inventaire des produits, prix de revient, prix de vente, historique des transactions.
-      - Gestion client : Noms des clients, numéros de téléphone, montants des dettes et crédits.
-      - Données techniques : Identifiants des terminaux utilisés pour la synchronisation.
-
-      2. FINALITÉS DU TRAITEMENT
-      Vos données sont utilisées exclusivement pour :
-      - Assurer le fonctionnement de la caisse tactile et la synchronisation entre vos appareils.
-      - Générer vos rapports financiers, calculs de bénéfices et analyses de stock.
-      - Faciliter l'envoi de rappels de dettes via WhatsApp à vos clients.
-      - Gérer la validité de votre licence et vous fournir un support technique.
-
-      3. STOCKAGE ET SÉCURITÉ
-      Vos données sont stockées de deux manières :
-      - Localement : Sur vos appareils pour permettre le fonctionnement 100% hors-ligne.
-      - Cloud : Synchronisées de manière sécurisée sur notre infrastructure PostgreSQL / Supabase dédiée avec chiffrement TLS/HTTPS et contrôle d'accès strict (RLS).
-      Nous ne partageons, ne vendons et ne louons jamais vos données commerciales à des tiers.
-
-      4. VOS DROITS (CDP SÉNÉGAL)
-      Conformément à la loi n° 2008-12 du 25 janvier 2008 relative à la protection des données à caractère personnel au Sénégal, vous disposez d'un droit d'accès, de rectification et de suppression de vos données. Pour toute demande, contactez : contact@momelpos.com.`
-    },
-    cgu: {
-      title: 'Conditions Générales (CGU)',
-      text: `Dernière mise à jour : 1er Décembre 2026
-
-      Bienvenue sur Momël POS. En utilisant notre service, vous acceptez les présentes conditions.
-
-      1. DESCRIPTION DU SERVICE
-      Momël POS est un logiciel de gestion de point de vente (SaaS) incluant une caisse tactile, une gestion de stock, un suivi des crédits et des outils analytiques. Le service est conçu pour fonctionner sans connexion internet permanente, avec une synchronisation Cloud optionnelle.
-
-      2. MODALITÉS DES LICENCES
-      L'accès au service est régi par différents plans :
-      - Essai Gratuit : 14 jours, limité à 1 terminal, sans engagement.
-      - Forfait Mensuel : 30 jours de service, limité à 3 terminaux.
-      - Forfait Annuel : 365 jours de service, limité à 6 terminaux, incluant l'installation.
-      - Licence à Vie : Accès permanent, limité à 15 terminaux, incluant toutes les options Pro.
-
-      3. RESPONSABILITÉS DE L'UTILISATEUR
-      L'utilisateur est seul responsable :
-      - De la confidentialité de ses identifiants de connexion.
-      - De la compatibilité de son matériel (Windows 10+ pour PC, Android pour mobiles).
-      - De la véracité des données saisies (comptabilité, stocks).
-      - Du respect des obligations fiscales liées à son activité commerciale.
-
-      4. PROPRIÉTÉ INTELLECTUELLE
-      L'ensemble du logiciel, le code source, les designs et la marque "Momël POS" sont la propriété exclusive de Tonss Production. Toute reproduction ou tentative de rétro-ingénierie est strictement interdite.
-
-      5. PAIEMENT ET RÉTRACTATION
-      Les paiements s'effectuent via les moyens mis à disposition (Wave, Orange Money, Carte via PayTech). Compte tenu de la nature numérique du service, aucun remboursement n'est possible après l'activation de la licence choisie.`
-    },
-    legal: {
-      title: 'Mentions Légales',
-      text: `ÉDITEUR DU SERVICE
-      
-      Nom de l'entreprise : Tonss Production
-      Forme juridique : Entreprise Individuelle
-      Siège social : Unité 02 des Parcelles Assainies, Dakar, Sénégal
-      Email : contact@momelpos.com
-      Téléphone : +221 75 337 91 63
-      Directeur de la publication : Responsable Tonss Production
-
-      PROPRIÉTÉ INDUSTRIELLE
-      Momël POS est une solution logicielle développée et éditée par Tonss Production.
-      Le site vitrine momelpos.com et l'application app.momelpos.com sont protégés par le droit d'auteur.
-
-      HÉBERGEMENT & INFRASTRUCTURE
-      Le stockage des données et l'hébergement de l'infrastructure Cloud (Supabase / Coolify) sont assurés sur des serveurs dédiés sécurisés avec chiffrement SSL/TLS et sauvegardes automatisées.
-
-      CONTACT
-      Pour toute question juridique ou demande de partenariat, veuillez nous contacter par email ou par courrier postal à notre siège de Dakar.`
-    }
-  };
+  const content = LEGAL_CONTENT;
 
   if (!isOpen) return null;
 
@@ -3856,6 +3899,22 @@ export default function App() {
     };
   }, []);
 
+  const [pathname, setPathname] = useState(() => window.location.pathname);
+
+  useEffect(() => {
+    const onPopState = () => setPathname(window.location.pathname);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const legalPageType = getLegalTypeFromPath(pathname);
+
+  const navigateHome = () => {
+    window.history.pushState({}, '', '/');
+    setPathname('/');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleOpenModal = (plan: string = 'essai') => {
     setSelectedPlan(plan);
     setIsTrialOpen(true);
@@ -3864,6 +3923,34 @@ export default function App() {
   const handleLogout = async () => {
     await supabase.auth.signOut();
   };
+
+  if (legalPageType) {
+    return (
+      <div className="min-h-screen bg-dark-bg font-sans selection:bg-brand-red selection:text-white antialiased overflow-x-hidden">
+        <Navbar
+          onOpenTrial={() => handleOpenModal('essai')}
+          onOpenLogin={() => setIsLoginOpen(true)}
+        />
+        <LegalPage type={legalPageType} onBackHome={navigateHome} />
+        <Footer />
+        <AnimatePresence>
+          {isTrialOpen && (
+            <RegistrationModal
+              isOpen={isTrialOpen}
+              initialPlan={selectedPlan}
+              onClose={() => setIsTrialOpen(false)}
+            />
+          )}
+          {isLoginOpen && (
+            <LoginModal
+              isOpen={isLoginOpen}
+              onClose={() => setIsLoginOpen(false)}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
