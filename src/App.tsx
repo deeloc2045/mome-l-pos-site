@@ -3121,6 +3121,16 @@ const CustomerDashboard = ({ userData, onLogout, onOpenPricing }: { userData: an
               </div>
             </div>
             
+            <a
+              href="https://app.momelpos.com?install=1"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden sm:inline-flex items-center gap-2.5 px-5 py-3 bg-brand-red hover:bg-brand-red-dark text-white text-[11px] font-black uppercase tracking-widest italic rounded-2xl shadow-lg shadow-brand-red/20 transition-all hover:scale-[1.02]"
+            >
+              <Download className="w-4 h-4" />
+              <span>Installer sur le Bureau</span>
+            </a>
+
             <div className="h-10 w-[1px] bg-white/5" />
 
             <div className="flex items-center gap-4">
@@ -3678,24 +3688,33 @@ const CustomerDashboard = ({ userData, onLogout, onOpenPricing }: { userData: an
                     <Smartphone className="w-8 h-8 text-brand-red" />
                   </div>
                   <div className="space-y-4">
-                    <h3 className="text-3xl font-black text-white font-syne uppercase italic tracking-tighter">Momël POS App</h3>
+                    <h3 className="text-3xl font-black text-white font-syne uppercase italic tracking-tighter">Momël POS Bureau</h3>
                     <p className="text-zinc-500 font-medium leading-relaxed italic text-sm">
-                      L'application native est interconnectée. Vos produits, ventes et clients sont synchronisés avec la version Flutter (momelpos-app).
+                      Téléchargez et installez l'application de caisse directement sur votre bureau (PC Windows, Mac ou mobile) pour travailler même hors-ligne.
                     </p>
                   </div>
                   <div className="space-y-4 pt-4">
-                    <button 
-                      onClick={() => setActiveTab('magasin')}
+                    <a
+                      href="https://app.momelpos.com?install=1"
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="w-full py-5 bg-brand-red hover:bg-brand-red-dark text-white font-black rounded-2xl transition-all shadow-xl flex items-center justify-center gap-4 uppercase tracking-widest italic text-xs"
                     >
-                      <Zap className="w-5 h-5 fill-white" />
+                      <Download className="w-5 h-5" />
+                      Télécharger & Installer sur le Bureau
+                    </a>
+                    <button 
+                      onClick={() => setActiveTab('magasin')}
+                      className="w-full py-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white font-black rounded-2xl transition-all flex items-center justify-center gap-4 uppercase tracking-widest italic text-[10px] border border-white/5"
+                    >
+                      <Zap className="w-4 h-4" />
                       Lancer Aperçu Caisse
                     </button>
                     <a 
                       href="https://app.momelpos.com"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white font-black rounded-2xl transition-all flex items-center justify-center gap-4 uppercase tracking-widest italic text-[10px] border border-white/5"
+                      className="w-full py-4 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white font-black rounded-2xl transition-all flex items-center justify-center gap-4 uppercase tracking-widest italic text-[10px] border border-white/5"
                     >
                       <ExternalLink className="w-4 h-4" />
                       Ouvrir la caisse Momël POS
