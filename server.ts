@@ -14,35 +14,86 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(express.json());
 
-  // Create transporter for Spaceship SMTP
+  // Create transporter for Spaceship / Spacemail SMTP
   const getTransporter = () => {
-    let host = process.env.SPACESHIP_SMTP_HOST || process.env.SMTP_HOST || 'mail.spacemail.com';
+    let host = (process.env.SPACESHIP_SMTP_HOST || process.env.SPACEMAIL_SMTP_HOST || process.env.SMTP_HOST || 'mail.spacemail.com').trim();
     // Spaceship's official mail service hostname is mail.spacemail.com
     // Normalize if user entered mail.spaceship.com or smtp.spaceship.com which do not resolve
     if (host === 'mail.spaceship.com' || host === 'smtp.spaceship.com') {
       host = 'mail.spacemail.com';
     }
 
-    const port = parseInt(process.env.SPACESHIP_SMTP_PORT || process.env.SMTP_PORT || '465', 10);
-    const user = process.env.SPACESHIP_SMTP_USER || process.env.SMTP_USER || '';
-    const pass = process.env.SPACESHIP_SMTP_PASS || process.env.SMTP_PASS || '';
+    const port = parseInt(process.env.SPACESHIP_SMTP_PORT || process.env.SPACEMAIL_SMTP_PORT || process.env.SMTP_PORT || '465', 10);
+    const secure = process.env.SPACEMAIL_SMTP_SECURE !== 'false' && port === 465;
+    const user = (process.env.SPACESHIP_SMTP_USER || process.env.SPACEMAIL_SMTP_USER || process.env.SMTP_USER || '').trim();
+    const pass = (process.env.SPACESHIP_SMTP_PASS || process.env.SPACEMAIL_SMTP_PASS || process.env.SMTP_PASS || '').trim();
 
     return {
       transporter: nodemailer.createTransport({
         host,
         port,
-        secure: port === 465, // true for 465, false for 587
+        secure, // true for 465, false for 587
         auth: user && pass ? {
           user,
           pass,
         } : undefined,
         connectionTimeout: 10000,
         greetingTimeout: 10000,
+        tls: {
+          rejectUnauthorized: true,
+        },
       }),
       isConfigured: Boolean(user && pass),
       host,
+      port,
+      user,
     };
   };
+
+  const buildSiteEmailHtml = (subject: string, bodyText: string) => {
+    const safeBody = bodyText
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\n/g, '<br/>');
+
+    return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${subject}</title>
+</head>
+<body style="background-color: #0A0A0A; color: #FFFFFF; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; padding: 40px 16px; margin: 0;">
+  <div style="max-width: 600px; margin: 0 auto; background-color: #1A1A1A; border: 1px solid rgba(225, 29, 72, 0.3); border-radius: 24px; padding: 40px 32px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);">
+    <div style="text-align: center; margin-bottom: 28px;">
+      <div style="display: inline-block; width: 50px; height: 50px; background-color: #E11D48; border-radius: 14px; line-height: 50px; text-align: center; color: #FFFFFF; font-size: 24px; font-weight: 900; margin-bottom: 14px;">⚡</div>
+      <h1 style="color: #FFFFFF; font-size: 24px; font-weight: 900; text-transform: uppercase; font-style: italic; margin: 0; letter-spacing: -1px;">Momël POS</h1>
+      <p style="color: #E11D48; font-size: 10px; text-transform: uppercase; letter-spacing: 3px; margin: 6px 0 0 0; font-weight: 900;">La Caisse Intelligente du Sénégal</p>
+    </div>
+
+    <div style="background-color: #0A0A0A; border: 1px solid rgba(225, 29, 72, 0.2); border-radius: 16px; padding: 28px 24px; margin-bottom: 28px;">
+      <p style="color: #F4F4F5; font-size: 14px; line-height: 1.7; margin: 0;">${safeBody}</p>
+    </div>
+
+    <p style="color: #71717A; font-size: 11px; line-height: 1.6; text-align: center; margin: 0;">
+      © 2026 Momël POS · Tonss Production · Dakar, Sénégal
+    </p>
+  </div>
+</body>
+</html>`;
+  };
+
+  // Check SMTP configuration status
+  app.get('/api/smtp-status', (_req, res) => {
+    const { isConfigured, host, port, user } = getTransporter();
+    res.json({
+      configured: isConfigured,
+      host,
+      port: String(port),
+      user: user ? `${user.slice(0, 3)}***` : null,
+    });
+  });
 
   // API endpoint for sending emails via Spaceship SMTP
   app.post('/api/send-email', async (req, res) => {
@@ -52,7 +103,7 @@ async function startServer() {
         return res.status(400).json({ error: 'Missing required fields: to, subject' });
       }
 
-      const { transporter, isConfigured, host } = getTransporter();
+      const { transporter, isConfigured } = getTransporter();
 
       if (!isConfigured) {
         console.warn('Spaceship SMTP credentials not fully configured in Secrets. Simulating dispatch.');
@@ -63,14 +114,15 @@ async function startServer() {
         });
       }
 
-      const fromEmail = process.env.SPACESHIP_SMTP_FROM || process.env.SMTP_FROM || process.env.SPACESHIP_SMTP_USER || process.env.SMTP_USER;
+      const rawFrom = (process.env.SPACESHIP_SMTP_FROM || process.env.SPACEMAIL_FROM_EMAIL || process.env.SMTP_FROM || process.env.SPACESHIP_SMTP_USER || process.env.SPACEMAIL_SMTP_USER || process.env.SMTP_USER || '').trim();
+      const fromAddress = rawFrom.includes('<') ? rawFrom : `"Momël POS" <${rawFrom}>`;
 
       const info = await transporter.sendMail({
-        from: `"Momël POS" <${fromEmail}>`,
+        from: fromAddress,
         to,
         subject,
         text: text || '',
-        html: html || text || '',
+        html: html || buildSiteEmailHtml(subject, text || ''),
       });
 
       console.log('Email sent successfully via Spaceship SMTP:', info.messageId);
