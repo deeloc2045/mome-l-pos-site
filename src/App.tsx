@@ -2207,10 +2207,10 @@ const Footer = () => {
           <div className="space-y-10">
             <h4 className="font-black text-white uppercase text-xs tracking-[0.5em] italic">SECTEURS</h4>
             <ul className="space-y-6 text-sm font-black text-zinc-600 uppercase tracking-[0.2em]">
-              <li><a href="#" className="hover:text-brand-red transition-colors italic">Dibiteries</a></li>
-              <li><a href="#" className="hover:text-brand-red transition-colors italic">Fast-Food</a></li>
-              <li><a href="#" className="hover:text-brand-red transition-colors italic">Boutiques</a></li>
-              <li><a href="#" className="hover:text-brand-red transition-colors italic">Salons Coiffure</a></li>
+              <li><a href="#sectors" className="hover:text-brand-red transition-colors italic">Dibiteries</a></li>
+              <li><a href="#sectors" className="hover:text-brand-red transition-colors italic">Fast-Food</a></li>
+              <li><a href="#sectors" className="hover:text-brand-red transition-colors italic">Boutiques</a></li>
+              <li><a href="#sectors" className="hover:text-brand-red transition-colors italic">Salons Coiffure</a></li>
             </ul>
           </div>
 
@@ -2277,15 +2277,15 @@ const LegalModal = ({ isOpen, onClose, type }: { isOpen: boolean, onClose: () =>
       3. STOCKAGE ET SÉCURITÉ
       Vos données sont stockées de deux manières :
       - Localement : Sur vos appareils pour permettre le fonctionnement 100% hors-ligne.
-      - Cloud : Synchronisées de manière sécurisée sur les serveurs Google Cloud (Firebase) avec un cryptage de bout en bout.
+      - Cloud : Synchronisées de manière sécurisée sur notre infrastructure PostgreSQL / Supabase dédiée avec chiffrement TLS/HTTPS et contrôle d'accès strict (RLS).
       Nous ne partageons, ne vendons et ne louons jamais vos données commerciales à des tiers.
 
-      4. VOS DROITS
-      Conformément aux lois sur la protection des données au Sénégal, vous disposez d'un droit d'accès, de rectification et de suppression de vos données. Pour toute demande, contactez : contact@momelpos.com.`
+      4. VOS DROITS (CDP SÉNÉGAL)
+      Conformément à la loi n° 2008-12 du 25 janvier 2008 relative à la protection des données à caractère personnel au Sénégal, vous disposez d'un droit d'accès, de rectification et de suppression de vos données. Pour toute demande, contactez : contact@momelpos.com.`
     },
     cgu: {
       title: 'Conditions Générales (CGU)',
-      text: `Dernière mise à jour : 7 Octobre 2026
+      text: `Dernière mise à jour : 1er Décembre 2026
 
       Bienvenue sur Momël POS. En utilisant notre service, vous acceptez les présentes conditions.
 
@@ -2309,8 +2309,8 @@ const LegalModal = ({ isOpen, onClose, type }: { isOpen: boolean, onClose: () =>
       4. PROPRIÉTÉ INTELLECTUELLE
       L'ensemble du logiciel, le code source, les designs et la marque "Momël POS" sont la propriété exclusive de Tonss Production. Toute reproduction ou tentative de rétro-ingénierie est strictement interdite.
 
-      5. PAIEMENT ET RÉRACTATION
-      Les paiements s'effectuent via les moyens mis à disposition (Wave, Orange Money, Carte). Compte tenu de la nature numérique du service, aucun remboursement n'est possible après l'activation de la licence choisie.`
+      5. PAIEMENT ET RÉTRACTATION
+      Les paiements s'effectuent via les moyens mis à disposition (Wave, Orange Money, Carte via PayTech). Compte tenu de la nature numérique du service, aucun remboursement n'est possible après l'activation de la licence choisie.`
     },
     legal: {
       title: 'Mentions Légales',
@@ -2327,11 +2327,8 @@ const LegalModal = ({ isOpen, onClose, type }: { isOpen: boolean, onClose: () =>
       Momël POS est une solution logicielle développée et éditée par Tonss Production.
       Le site vitrine momelpos.com et l'application app.momelpos.com sont protégés par le droit d'auteur.
 
-      HÉBERGEMENT
-      Le stockage des données et l'hébergement de l'infrastructure Cloud sont assurés par :
-      Google Cloud Platform (GCP)
-      Siège : 1600 Amphitheatre Parkway, Mountain View, CA 94043, États-Unis.
-      Infrastructure certifiée ISO/IEC 27001 pour la sécurité des données.
+      HÉBERGEMENT & INFRASTRUCTURE
+      Le stockage des données et l'hébergement de l'infrastructure Cloud (Supabase / Coolify) sont assurés sur des serveurs dédiés sécurisés avec chiffrement SSL/TLS et sauvegardes automatisées.
 
       CONTACT
       Pour toute question juridique ou demande de partenariat, veuillez nous contacter par email ou par courrier postal à notre siège de Dakar.`
