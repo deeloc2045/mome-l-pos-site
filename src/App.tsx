@@ -56,6 +56,12 @@ import { motion, AnimatePresence } from 'motion/react';
 // Supabase Import
 import { supabase } from './supabase';
 
+const SUPER_ADMIN_EMAIL = 'deeloc2045@gmail.com';
+const SUPER_ADMIN_UID = '2d44778c-0d4f-47c3-966b-1d19b236b117';
+
+const isSuperAdminUser = (u?: { id?: string | null; email?: string | null } | null): boolean =>
+  Boolean(u && (u.id === SUPER_ADMIN_UID || u.email?.toLowerCase().trim() === SUPER_ADMIN_EMAIL));
+
 const sendEmailViaSpaceship = async (to: string, subject: string, code: string) => {
   try {
     const html = `<!DOCTYPE html>
@@ -274,7 +280,7 @@ const LoginModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void 
         .eq('id', authData.user.id)
         .maybeSingle();
 
-      if (boutiqueError || !boutiqueData) {
+      if ((boutiqueError || !boutiqueData) && !isSuperAdminUser(authData.user)) {
         setError("Profil boutique introuvable. Veuillez contacter le support.");
         setStatus('idle');
         await supabase.auth.signOut();
@@ -2388,7 +2394,7 @@ const AdminTab = ({ activeSubTab }: { activeSubTab: string }) => {
           supabase.from('paiements').select('*').order('created_at', { ascending: false }),
         ]);
         if (boutiquesData) {
-          setBoutiquesList(boutiquesData.filter((b: any) => b.email !== 'deeloc2045@gmail.com'));
+          setBoutiquesList(boutiquesData.filter((b: any) => !isSuperAdminUser(b)));
         }
         if (paymentsData) {
           setPaymentsList(paymentsData);
@@ -2965,7 +2971,7 @@ const AdminTab = ({ activeSubTab }: { activeSubTab: string }) => {
 };
 
 const CustomerDashboard = ({ userData, onLogout, onOpenPricing }: { userData: any, onLogout: () => void, onOpenPricing: () => void }) => {
-  const isAdmin = userData?.email === 'deeloc2045@gmail.com';
+  const isAdmin = isSuperAdminUser(userData);
   const [activeTab, setActiveTab] = useState(isAdmin ? 'utilisateurs' : 'licences');
   const [settingsTab, setSettingsTab] = useState<'shop' | 'account'>('shop');
   const [isOnline, setIsOnline] = useState(window.navigator.onLine);
@@ -3790,22 +3796,38 @@ export default function App() {
           .maybeSingle();
 
         if (!existing) {
+          const isSuperAdmin = isSuperAdminUser(supaUser);
           const expirationDate = new Date();
-          expirationDate.setDate(expirationDate.getDate() + 14);
-          const initialData = {
-            id: supaUser.id,
-            nom_boutique: supaUser.user_metadata?.nom_boutique || 'Ma Boutique Momël',
-            email: supaUser.email || '',
-            telephone: supaUser.user_metadata?.telephone || supaUser.phone || '',
-            secteur_activite: supaUser.user_metadata?.secteur_activite || 'boutique',
-            role: 'commercant',
-            statut_licence: 'essai',
-            plan_type: 'essai',
-            plan_name: 'Licence Découverte',
-            max_terminaux: 1,
-            date_expiration: expirationDate.toISOString(),
-            active: true,
-          };
+          expirationDate.setDate(expirationDate.getDate() + (isSuperAdmin ? 3650 : 14));
+          const initialData = isSuperAdmin
+            ? {
+                id: supaUser.id,
+                nom_boutique: 'Momël POS Administration',
+                email: supaUser.email || SUPER_ADMIN_EMAIL,
+                telephone: supaUser.user_metadata?.telephone || supaUser.phone || '',
+                secteur_activite: 'administration',
+                role: 'super_admin',
+                statut_licence: 'active',
+                plan_type: 'entreprise',
+                plan_name: 'Super Admin Momël',
+                max_terminaux: 99,
+                date_expiration: expirationDate.toISOString(),
+                active: true,
+              }
+            : {
+                id: supaUser.id,
+                nom_boutique: supaUser.user_metadata?.nom_boutique || 'Ma Boutique Momël',
+                email: supaUser.email || '',
+                telephone: supaUser.user_metadata?.telephone || supaUser.phone || '',
+                secteur_activite: supaUser.user_metadata?.secteur_activite || 'boutique',
+                role: 'commercant',
+                statut_licence: 'essai',
+                plan_type: 'essai',
+                plan_name: 'Licence Découverte',
+                max_terminaux: 1,
+                date_expiration: expirationDate.toISOString(),
+                active: true,
+              };
           const { data: inserted } = await supabase
             .from('boutiques')
             .upsert(initialData, { onConflict: 'id' })
