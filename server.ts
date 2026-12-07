@@ -12,7 +12,99 @@ const __dirname = path.dirname(__filename);
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json());
+  app.disable('x-powered-by');
+
+  // --------------------------------------------------------------------------
+  // Sécurité : Videur (Bouncer), Piège à bots (Honeypot) & Limiteur de vitesse
+  // --------------------------------------------------------------------------
+  const bannedIps = new Map<string, number>();
+  const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+  const getClientIp = (req: express.Request): string => {
+    const fwd = req.headers['x-forwarded-for'];
+    const raw = Array.isArray(fwd) ? fwd[0] : (fwd || req.ip || req.socket.remoteAddress || 'unknown');
+    return String(raw).split(',')[0].trim();
+  };
+
+  const createRateLimiter = (keyPrefix: string, maxRequests: number, windowMs: number) => {
+    return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      const ip = getClientIp(req);
+      const key = `${keyPrefix}:${ip}`;
+      const now = Date.now();
+      const bucket = rateBuckets.get(key);
+
+      if (!bucket || now > bucket.resetAt) {
+        rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+        return next();
+      }
+
+      if (bucket.count >= maxRequests) {
+        res.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+        return res.status(429).json({
+          error: 'Trop de requêtes. Veuillez patienter avant de réessayer.',
+        });
+      }
+
+      bucket.count += 1;
+      return next();
+    };
+  };
+
+  setInterval(() => {
+    const now = Date.now();
+    for (const [ip, until] of bannedIps.entries()) {
+      if (now > until) bannedIps.delete(ip);
+    }
+    for (const [key, bucket] of rateBuckets.entries()) {
+      if (now > bucket.resetAt) rateBuckets.delete(key);
+    }
+  }, 10 * 60 * 1000).unref();
+
+  const MALICIOUS_UA_REGEX = /(httrack|webcopier|offline explorer|teleport|sitegrabber|sqlmap|nikto|nmap|masscan|gobuster|dirbuster|wfuzz|hydra|acunetix|nessus|zgrab|scrapy)/i;
+  const SENSITIVE_PATH_REGEX = /(\/\.env|\/\.git|\/\.htaccess|\/\.DS_Store|\/package(-lock)?\.json|\/tsconfig\.json|\/server\.ts|\/supabase\/|\/wp-admin|\/wp-login|\/wp-content|\/phpmyadmin|\.(map|sql|bak|log|php)$)/i;
+  const HONEYPOT_PATHS = new Set(['/trap-bot', '/admin-secret-backup', '/api/internal/dump', '/backup.sql', '/config.json']);
+
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+
+    const ip = getClientIp(req);
+    const bannedUntil = bannedIps.get(ip);
+    if (bannedUntil && Date.now() < bannedUntil) {
+      return res.status(403).send('Accès refusé.');
+    }
+
+    const ua = String(req.headers['user-agent'] || '');
+    if (MALICIOUS_UA_REGEX.test(ua)) {
+      bannedIps.set(ip, Date.now() + 24 * 60 * 60 * 1000);
+      return res.status(403).send('Accès refusé.');
+    }
+
+    const cleanPath = req.path.toLowerCase();
+    if (HONEYPOT_PATHS.has(cleanPath)) {
+      bannedIps.set(ip, Date.now() + 24 * 60 * 60 * 1000);
+      console.warn(`[HONEYPOT] IP bannie 24h: ${ip} -> ${cleanPath}`);
+      return res.status(403).send('Accès refusé.');
+    }
+
+    if (SENSITIVE_PATH_REGEX.test(cleanPath)) {
+      return res.status(404).send('Not found');
+    }
+
+    return next();
+  });
+
+  app.use(createRateLimiter('global', 120, 60 * 1000));
+  app.use(express.json({ limit: '100kb' }));
+
+  const emailLimiter = createRateLimiter('send_email', 5, 15 * 60 * 1000);
+  const paytechLimiter = createRateLimiter('paytech_init', 10, 15 * 60 * 1000);
 
   // Create transporter for Spaceship / Spacemail SMTP
   const getTransporter = () => {
@@ -84,19 +176,16 @@ async function startServer() {
 </html>`;
   };
 
-  // Check SMTP configuration status
+  // Check SMTP configuration status (no internal host/port/user leak)
   app.get('/api/smtp-status', (_req, res) => {
-    const { isConfigured, host, port, user } = getTransporter();
+    const { isConfigured } = getTransporter();
     res.json({
       configured: isConfigured,
-      host,
-      port: String(port),
-      user: user ? `${user.slice(0, 3)}***` : null,
     });
   });
 
   // API endpoint for sending emails via Spaceship SMTP
-  app.post('/api/send-email', async (req, res) => {
+  app.post('/api/send-email', emailLimiter, async (req, res) => {
     try {
       const { to, subject, html, text } = req.body;
       if (!to || !subject) {
@@ -139,7 +228,7 @@ async function startServer() {
   });
 
   // API endpoint for PayTech payment initiation
-  app.post('/api/paytech/request-payment', async (req, res) => {
+  app.post('/api/paytech/request-payment', paytechLimiter, async (req, res) => {
     try {
       const apiKey = (process.env.PAYTECH_API_KEY || process.env.VITE_PAYTECH_API_KEY || '').trim();
       const apiSecret = (process.env.PAYTECH_API_SECRET || process.env.VITE_PAYTECH_API_SECRET || '').trim();
