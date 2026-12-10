@@ -59,7 +59,7 @@ import { supabase } from './supabase';
 const AdminPanel = lazy(() => import('./components/AdminPanel'));
 const AdminLoginGate = lazy(() => import('./components/AdminLoginGate'));
 
-const ADMIN_SECRET_PATH = (import.meta.env.VITE_ADMIN_SECRET_PATH || '/gestion-waaxtu-x9k2p7m4').trim().replace(/\/+$/, '');
+const ADMIN_SECRET_PATH = (import.meta.env.VITE_ADMIN_SECRET_PATH || '/gestion-momel-x9k2p7m4').trim().replace(/\/+$/, '');
 
 const isSuperAdminUser = (u?: { id?: string | null; role?: string | null; app_metadata?: Record<string, any> | null } | null): boolean =>
   Boolean(u && (u.app_metadata?.role === 'super_admin' || u.role === 'super_admin'));
