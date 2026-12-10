@@ -1,4 +1,6 @@
 User-agent: *
+Disallow: /admin
+Disallow: /gestion-
 Disallow: /api/
 Disallow: /trap-bot
 Disallow: /admin-secret-backup

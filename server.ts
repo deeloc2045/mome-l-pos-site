@@ -62,7 +62,36 @@ async function startServer() {
 
   const MALICIOUS_UA_REGEX = /(httrack|webcopier|offline explorer|teleport|sitegrabber|sqlmap|nikto|nmap|masscan|gobuster|dirbuster|wfuzz|hydra|acunetix|nessus|zgrab|scrapy)/i;
   const SENSITIVE_PATH_REGEX = /(\/\.env|\/\.git|\/\.htaccess|\/\.DS_Store|\/package(-lock)?\.json|\/tsconfig\.json|\/server\.ts|\/supabase\/|\/wp-admin|\/wp-login|\/wp-content|\/phpmyadmin|\.(map|sql|bak|log|php)$)/i;
+  const PREDICTABLE_ADMIN_PATH_REGEX = /^\/(admin(\/.*)?|login-admin(\/.*)?|dashboard(\/.*)?|wp-admin(\/.*)?)$/i;
   const HONEYPOT_PATHS = new Set(['/trap-bot', '/admin-secret-backup', '/api/internal/dump', '/backup.sql', '/config.json']);
+
+  const adminFailures = new Map<string, { count: number; lockedUntil: number }>();
+
+  const recordAuditLog = async (ip: string, eventType: string, details: string, email?: string) => {
+    const supabaseUrl = (process.env.VITE_SUPABASE_URL || '').trim();
+    const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+    if (!supabaseUrl || !supabaseKey) return;
+    try {
+      await fetch(`${supabaseUrl}/rest/v1/audit_logs`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseKey,
+          Authorization: `Bearer ${supabaseKey}`,
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          ip_address: ip,
+          event_type: eventType,
+          details,
+          email: email || null,
+          created_at: new Date().toISOString(),
+        }),
+      });
+    } catch {
+      // Do not fail request if audit insert fails
+    }
+  };
 
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -93,7 +122,7 @@ async function startServer() {
       return res.status(403).send('Accès refusé.');
     }
 
-    if (SENSITIVE_PATH_REGEX.test(cleanPath)) {
+    if (SENSITIVE_PATH_REGEX.test(cleanPath) || PREDICTABLE_ADMIN_PATH_REGEX.test(cleanPath)) {
       return res.status(404).send('Not found');
     }
 
@@ -105,6 +134,71 @@ async function startServer() {
 
   const emailLimiter = createRateLimiter('send_email', 5, 15 * 60 * 1000);
   const paytechLimiter = createRateLimiter('paytech_init', 10, 15 * 60 * 1000);
+
+  // Admin brute-force lock status
+  app.get('/api/admin/lock-status', (req, res) => {
+    const ip = getClientIp(req);
+    const entry = adminFailures.get(ip);
+    const now = Date.now();
+    if (entry && entry.lockedUntil > now) {
+      return res.json({
+        locked: true,
+        retryAfterSeconds: Math.ceil((entry.lockedUntil - now) / 1000),
+        remainingAttempts: 0,
+      });
+    }
+    return res.json({
+      locked: false,
+      retryAfterSeconds: 0,
+      remainingAttempts: Math.max(0, 3 - (entry?.count || 0)),
+    });
+  });
+
+  // Admin login attempt + honeypot + 3-strike 15-min lockout + audit_logs
+  app.post('/api/admin/login-attempt', async (req, res) => {
+    const ip = getClientIp(req);
+    const now = Date.now();
+    const { email, success, website_url } = req.body || {};
+
+    if (typeof website_url === 'string' && website_url.trim().length > 0) {
+      bannedIps.set(ip, now + 24 * 60 * 60 * 1000);
+      await recordAuditLog(ip, 'HONEYPOT_ADMIN_FORM', 'Bot rempli le champ piège website_url', typeof email === 'string' ? email : undefined);
+      return res.status(403).json({ error: 'Accès refusé.' });
+    }
+
+    if (typeof email !== 'string' || email.length > 160 || typeof success !== 'boolean') {
+      return res.status(400).json({ error: 'Payload invalide.' });
+    }
+
+    const existing = adminFailures.get(ip);
+    if (existing && existing.lockedUntil > now) {
+      return res.status(429).json({
+        error: 'Trop de tentatives. Réessayez dans 15 minutes.',
+        retryAfterSeconds: Math.ceil((existing.lockedUntil - now) / 1000),
+      });
+    }
+
+    if (success) {
+      adminFailures.delete(ip);
+      await recordAuditLog(ip, 'ADMIN_LOGIN_SUCCESS', 'Authentification admin validée', email);
+      return res.json({ ok: true });
+    }
+
+    const nextCount = (existing?.count || 0) + 1;
+    if (nextCount >= 3) {
+      const lockMs = 15 * 60 * 1000;
+      adminFailures.set(ip, { count: nextCount, lockedUntil: now + lockMs });
+      await recordAuditLog(ip, 'ADMIN_BRUTE_FORCE_LOCK', '3 échecs de connexion - blocage 15 minutes', email);
+      return res.status(429).json({
+        error: '3 tentatives échouées. Compte bloqué 15 minutes.',
+        retryAfterSeconds: 900,
+      });
+    }
+
+    adminFailures.set(ip, { count: nextCount, lockedUntil: 0 });
+    await recordAuditLog(ip, 'ADMIN_LOGIN_FAILED', `Échec tentative ${nextCount}/3`, email);
+    return res.json({ ok: false, remainingAttempts: 3 - nextCount });
+  });
 
   // Create transporter for Spaceship / Spacemail SMTP
   const getTransporter = () => {
@@ -187,9 +281,18 @@ async function startServer() {
   // API endpoint for sending emails via Spaceship SMTP
   app.post('/api/send-email', emailLimiter, async (req, res) => {
     try {
-      const { to, subject, html, text } = req.body;
-      if (!to || !subject) {
-        return res.status(400).json({ error: 'Missing required fields: to, subject' });
+      const { to, subject, html, text } = req.body || {};
+      if (
+        typeof to !== 'string' ||
+        typeof subject !== 'string' ||
+        !to.includes('@') ||
+        to.length > 160 ||
+        subject.length === 0 ||
+        subject.length > 200 ||
+        (html !== undefined && typeof html !== 'string') ||
+        (text !== undefined && typeof text !== 'string')
+      ) {
+        return res.status(400).json({ error: 'Payload JSON invalide.' });
       }
 
       const { transporter, isConfigured } = getTransporter();
@@ -218,11 +321,11 @@ async function startServer() {
       return res.json({ success: true, messageId: info.messageId });
     } catch (error: any) {
       console.error('Error sending email via Spaceship SMTP:', error);
-      // Return 200 with error details or fallback so client app workflow does not break if DNS/credentials fail
+      const isProd = process.env.NODE_ENV === 'production';
       return res.status(200).json({
         success: false,
-        warning: error.message || 'SMTP delivery issue',
-        code: error.code || 'SMTP_ERROR'
+        warning: isProd ? 'Erreur de livraison SMTP' : (error.message || 'SMTP delivery issue'),
+        code: isProd ? 'SMTP_ERROR' : (error.code || 'SMTP_ERROR'),
       });
     }
   });
@@ -253,7 +356,18 @@ async function startServer() {
         success_url,
         cancel_url,
         target_payment
-      } = req.body;
+      } = req.body || {};
+
+      if (
+        typeof item_name !== 'string' ||
+        item_name.length === 0 ||
+        item_name.length > 160 ||
+        (typeof item_price !== 'number' && typeof item_price !== 'string') ||
+        Number(item_price) <= 0 ||
+        !Number.isFinite(Number(item_price))
+      ) {
+        return res.status(400).json({ success: -1, error: 'Payload paiement invalide.' });
+      }
 
       // Extract public HTTPS base URL for IPN and redirects
       const host = req.get('x-forwarded-host') || req.get('host') || '';

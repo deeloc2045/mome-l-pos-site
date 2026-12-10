@@ -13,6 +13,8 @@ export default defineConfig(() => {
     },
     build: {
       sourcemap: false,
+      minify: 'esbuild' as const,
+      target: 'es2020',
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { 
   Smartphone, 
   WifiOff, 
@@ -56,11 +56,13 @@ import { motion, AnimatePresence } from 'motion/react';
 // Supabase Import
 import { supabase } from './supabase';
 
-const SUPER_ADMIN_EMAIL = 'deeloc2045@gmail.com';
-const SUPER_ADMIN_UID = '2d44778c-0d4f-47c3-966b-1d19b236b117';
+const AdminPanel = lazy(() => import('./components/AdminPanel'));
+const AdminLoginGate = lazy(() => import('./components/AdminLoginGate'));
 
-const isSuperAdminUser = (u?: { id?: string | null; email?: string | null } | null): boolean =>
-  Boolean(u && (u.id === SUPER_ADMIN_UID || u.email?.toLowerCase().trim() === SUPER_ADMIN_EMAIL));
+const ADMIN_SECRET_PATH = (import.meta.env.VITE_ADMIN_SECRET_PATH || '/gestion-waaxtu-x9k2p7m4').trim().replace(/\/+$/, '');
+
+const isSuperAdminUser = (u?: { id?: string | null; role?: string | null; app_metadata?: Record<string, any> | null } | null): boolean =>
+  Boolean(u && (u.app_metadata?.role === 'super_admin' || u.role === 'super_admin'));
 
 const sendEmailViaSpaceship = async (to: string, subject: string, code: string) => {
   try {
@@ -2407,601 +2409,8 @@ const LegalModal = ({ isOpen, onClose, type }: { isOpen: boolean, onClose: () =>
   );
 };
 
-const AdminTab = ({ activeSubTab }: { activeSubTab: string }) => {
-  const [boutiquesList, setBoutiquesList] = useState<any[]>([]);
-  const [paymentsList, setPaymentsList] = useState<any[]>([]);
-  const [loadingUsers, setLoadingUsers] = useState(true);
-  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
-  const [paymentFilter, setPaymentFilter] = useState<'all' | 'en_attente' | 'valide' | 'rejete'>('all');
-  const [copiedRefId, setCopiedRefId] = useState<string | null>(null);
-
-  useEffect(() => {
-    const fetchAdminData = async () => {
-      try {
-        const [{ data: boutiquesData }, { data: paymentsData }] = await Promise.all([
-          supabase.from('boutiques').select('*').order('created_at', { ascending: false }),
-          supabase.from('paiements').select('*').order('created_at', { ascending: false }),
-        ]);
-        if (boutiquesData) {
-          setBoutiquesList(boutiquesData.filter((b: any) => !isSuperAdminUser(b)));
-        }
-        if (paymentsData) {
-          setPaymentsList(paymentsData);
-        }
-      } catch (err) {
-        console.error('Error fetching admin data:', err);
-      } finally {
-        setLoadingUsers(false);
-      }
-    };
-
-    fetchAdminData();
-
-    const channel = supabase
-      .channel('admin-supervision')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'boutiques' }, fetchAdminData)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'paiements' }, fetchAdminData)
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
-
-  const handleCopy = (refText: string, id: string) => {
-    navigator.clipboard.writeText(refText);
-    setCopiedRefId(id);
-    setTimeout(() => setCopiedRefId(null), 2000);
-  };
-
-  const handleValidatePayment = async (p: any) => {
-    setActionLoadingId(p.id);
-    try {
-      const expDate = new Date();
-      let maxTerminaux = 3;
-      if (p.plan === 'mensuel') {
-        expDate.setDate(expDate.getDate() + 30);
-        maxTerminaux = 3;
-      } else if (p.plan === 'annuel') {
-        expDate.setDate(expDate.getDate() + 365);
-        maxTerminaux = 6;
-      } else if (p.plan === 'vie') {
-        expDate.setFullYear(expDate.getFullYear() + 99);
-        maxTerminaux = 15;
-      }
-
-      const boutiqueId = p.boutique_id || p.boutiqueId;
-      if (boutiqueId && boutiqueId !== 'guest' && boutiqueId !== 'temp') {
-        await supabase
-          .from('boutiques')
-          .update({
-            statut_licence: 'actif',
-            plan_type: p.plan,
-            plan_name: p.plan_name || p.plan?.toUpperCase(),
-            max_terminaux: maxTerminaux,
-            date_expiration: expDate.toISOString(),
-            active: true,
-            last_payment_method: p.methode || 'mobile_money_direct',
-            last_payment_ref: p.reference || '',
-            last_payment_date: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', boutiqueId);
-      }
-
-      await supabase
-        .from('paiements')
-        .update({
-          statut: 'valide',
-          validated_at: new Date().toISOString(),
-          validated_by: 'deeloc2045@gmail.com',
-        })
-        .eq('id', p.id);
-    } catch (err) {
-      console.error("Error validating payment:", err);
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
-
-  const handleRejectPayment = async (paymentId: string) => {
-    setActionLoadingId(paymentId);
-    try {
-      await supabase
-        .from('paiements')
-        .update({
-          statut: 'rejete',
-          rejected_at: new Date().toISOString(),
-          rejected_by: 'deeloc2045@gmail.com',
-        })
-        .eq('id', paymentId);
-    } catch (err) {
-      console.error("Error rejecting payment:", err);
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
-
-  // KPIs
-  const totalEncaisse = paymentsList
-    .filter(p => p.statut === 'valide' || p.statut === 'paye')
-    .reduce((sum, p) => sum + (Number(p.montant) || 0), 0);
-
-  const pendingPayments = paymentsList.filter(p => p.statut === 'en_attente');
-  const paytechPayments = paymentsList.filter(p => p.methode === 'paytech');
-
-  const filteredPayments = paymentsList.filter(p => {
-    if (paymentFilter === 'all') return true;
-    if (paymentFilter === 'en_attente') return p.statut === 'en_attente';
-    if (paymentFilter === 'valide') return p.statut === 'valide' || p.statut === 'paye';
-    if (paymentFilter === 'rejete') return p.statut === 'rejete';
-    return true;
-  });
-
-  return (
-    <div className="space-y-10">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-zinc-900/40 p-8 rounded-[2.5rem] border border-white/5 gap-6">
-        <div>
-          <div className="flex items-center gap-3 mb-2">
-            <span className="px-3 py-1 bg-brand-red text-white text-[9px] font-black uppercase tracking-widest rounded-lg">Admin Central</span>
-            <span className="text-zinc-500 text-xs font-bold">deeloc2045@gmail.com</span>
-          </div>
-          <h3 className="text-3xl font-black text-white font-syne uppercase italic tracking-tighter">Espace AdminApp - Supervision</h3>
-          <p className="text-zinc-500 text-xs font-bold uppercase tracking-widest mt-1">Supervision globale : Abonnements, Paiements Option A & PayTech, Site et App Flutter</p>
-        </div>
-      </div>
-
-      {loadingUsers ? (
-        <div className="flex justify-center py-20">
-          <Loader2 className="w-10 h-10 text-brand-red animate-spin" />
-        </div>
-      ) : (
-        <div className="space-y-8">
-          {activeSubTab === 'utilisateurs' && (
-            <div className="bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-[3rem] overflow-hidden shadow-2xl p-8 space-y-6">
-              <div className="flex justify-between items-center">
-                <h4 className="text-xl font-black text-white font-syne uppercase italic tracking-tighter">Commerçants Enregistrés sur le Site ({boutiquesList.length})</h4>
-                <span className="px-4 py-2 bg-emerald-500/10 text-emerald-500 rounded-xl text-[10px] font-black uppercase">Synchro Supabase OK</span>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="bg-zinc-950 text-[10px] font-black text-zinc-500 uppercase tracking-[0.3em]">
-                      <th className="px-6 py-4">Nom Boutique</th>
-                      <th className="px-6 py-4">Email / WhatsApp</th>
-                      <th className="px-6 py-4">Secteur</th>
-                      <th className="px-6 py-4">Statut Licence</th>
-                      <th className="px-6 py-4">Date Inscription</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {boutiquesList.map((b, idx) => (
-                      <tr key={idx} className="hover:bg-white/5 transition-colors">
-                        <td className="px-6 py-6 font-bold text-white uppercase italic">{b.nom_boutique || b.boutique_nom || 'Ma Boutique'}</td>
-                        <td className="px-6 py-6 text-zinc-400 text-xs font-bold">{b.email} <br/><span className="text-zinc-600 text-[10px]">{b.telephone || 'N/A'}</span></td>
-                        <td className="px-6 py-6 text-zinc-300 text-xs font-bold uppercase">{b.secteur_activite || 'boutique'}</td>
-                        <td className="px-6 py-6">
-                          <span className="px-3 py-1 bg-brand-red/10 border border-brand-red/20 text-brand-red text-[10px] font-black uppercase rounded-lg">
-                            {b.plan_name || b.plan_type || 'Essai'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-6 text-zinc-400 text-xs font-bold">
-                          {b.created_at ? new Date(b.created_at).toLocaleDateString() : 'Récemment'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {activeSubTab === 'flutter' && (
-            <div className="bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-[3rem] p-10 space-y-8 shadow-2xl">
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 bg-brand-red/10 border border-brand-red/20 rounded-2xl flex items-center justify-center">
-                  <Smartphone className="w-7 h-7 text-brand-red" />
-                </div>
-                <div>
-                  <h4 className="text-2xl font-black text-white font-syne uppercase italic tracking-tighter">Application Flutter (momelpos-app)</h4>
-                  <p className="text-zinc-500 text-xs font-bold uppercase tracking-widest mt-1">Liaison multi-plateforme en temps réel avec Supabase</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="bg-zinc-950 p-6 rounded-2xl border border-white/5 space-y-2">
-                  <p className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Version App</p>
-                  <p className="text-white font-black text-xl italic">v1.4.2 Production</p>
-                </div>
-                <div className="bg-zinc-950 p-6 rounded-2xl border border-white/5 space-y-2">
-                  <p className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Terminaux Actifs</p>
-                  <p className="text-emerald-500 font-black text-xl italic">{boutiquesList.length * 2} Terminaux</p>
-                </div>
-                <div className="bg-zinc-950 p-6 rounded-2xl border border-white/5 space-y-2">
-                  <p className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">État Sync Cloud</p>
-                  <p className="text-emerald-500 font-black text-xl italic">Opérationnel</p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeSubTab === 'abonnements' && (
-            <div className="space-y-10">
-              {/* Header and KPIs */}
-              <div className="bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-[3rem] p-8 space-y-6 shadow-2xl">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                  <div>
-                    <h4 className="text-xl font-black text-white font-syne uppercase italic tracking-tighter">Supervision des Abonnements & Gestion des Paiements</h4>
-                    <p className="text-zinc-500 text-xs font-bold uppercase tracking-widest mt-1">Validation des transferts Option A (Mobile Money) & Suivi passerelle PayTech SN</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-3 py-1.5 bg-brand-red/10 border border-brand-red/20 text-brand-red rounded-xl text-xs font-black uppercase">
-                      {boutiquesList.length} Boutiques
-                    </span>
-                    <span className="px-3 py-1.5 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs font-black uppercase">
-                      {paymentsList.length} Transactions
-                    </span>
-                  </div>
-                </div>
-
-                {/* 4 Stat Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className="bg-zinc-950 p-6 rounded-2xl border border-white/5">
-                    <p className="text-[9px] font-black text-zinc-500 uppercase tracking-widest">Total Encaissé</p>
-                    <p className="text-emerald-400 font-black text-2xl italic mt-1">{totalEncaisse.toLocaleString()} <span className="text-xs not-italic text-zinc-500">FCFA</span></p>
-                    <p className="text-[8px] text-zinc-600 font-bold uppercase mt-1">Option A & PayTech</p>
-                  </div>
-
-                  <div className="bg-zinc-950 p-6 rounded-2xl border border-white/5">
-                    <p className="text-[9px] font-black text-zinc-500 uppercase tracking-widest">En Attente (Option A)</p>
-                    <p className="text-amber-400 font-black text-2xl italic mt-1">{pendingPayments.length}</p>
-                    <p className="text-[8px] text-zinc-600 font-bold uppercase mt-1">Nécessite validation</p>
-                  </div>
-
-                  <div className="bg-zinc-950 p-6 rounded-2xl border border-white/5">
-                    <p className="text-[9px] font-black text-zinc-500 uppercase tracking-widest">Automatisés PayTech</p>
-                    <p className="text-white font-black text-2xl italic mt-1">{paytechPayments.length}</p>
-                    <p className="text-[8px] text-zinc-600 font-bold uppercase mt-1">Passerelle PayTech SN</p>
-                  </div>
-
-                  <div className="bg-zinc-950 p-6 rounded-2xl border border-white/5">
-                    <p className="text-[9px] font-black text-zinc-500 uppercase tracking-widest">Licences Découverte</p>
-                    <p className="text-brand-red font-black text-2xl italic mt-1">
-                      {boutiquesList.filter(b => (b.statut_licence || b.plan_type || 'essai').toLowerCase().includes('essai') || (b.statut_licence || b.plan_type || '').toLowerCase().includes('decouverte')).length}
-                    </p>
-                    <p className="text-[8px] text-zinc-600 font-bold uppercase mt-1">Essai 14 jours</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Transactions / Payments Table (Option A & PayTech) */}
-              <div className="bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-[3rem] overflow-hidden shadow-2xl p-8 space-y-6">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                  <div>
-                    <h4 className="text-lg font-black text-white font-syne uppercase italic tracking-tighter">
-                      Transactions & Demandes de Paiement ({paymentsList.length})
-                    </h4>
-                    <p className="text-zinc-500 text-[10px] font-bold uppercase tracking-widest mt-0.5">
-                      Validez manuellement les paiements Option A ou visualisez les règlements PayTech instantanés
-                    </p>
-                  </div>
-
-                  {/* Filter Pills */}
-                  <div className="flex gap-2">
-                    {[
-                      { id: 'all', label: 'Toutes' },
-                      { id: 'en_attente', label: `En Attente (${pendingPayments.length})` },
-                      { id: 'valide', label: 'Validées / Payées' },
-                      { id: 'rejete', label: 'Rejetées' },
-                    ].map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setPaymentFilter(f.id as any)}
-                        className={`px-3 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all ${
-                          paymentFilter === f.id
-                            ? 'bg-brand-red text-white'
-                            : 'bg-zinc-950 text-zinc-500 hover:text-white border border-white/5'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead>
-                      <tr className="bg-zinc-950 text-[9px] font-black text-zinc-500 uppercase tracking-[0.25em]">
-                        <th className="px-6 py-4">Boutique & Contact</th>
-                        <th className="px-6 py-4">Forfait & Montant</th>
-                        <th className="px-6 py-4">Méthode / Passerelle</th>
-                        <th className="px-6 py-4">Réf. Transaction</th>
-                        <th className="px-6 py-4">Date</th>
-                        <th className="px-6 py-4">Statut</th>
-                        <th className="px-6 py-4 text-right">Actions Admin</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {filteredPayments.length === 0 ? (
-                        <tr>
-                          <td colSpan={7} className="px-6 py-12 text-center text-zinc-500 text-xs font-bold uppercase">
-                            Aucune transaction trouvée pour ce filtre.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredPayments.map((p) => {
-                          const isPending = p.statut === 'en_attente';
-                          const isValidated = p.statut === 'valide' || p.statut === 'paye';
-                          const isRejected = p.statut === 'rejete';
-                          const isPaytech = p.methode === 'paytech';
-                          const dateStr = p.createdAt?.seconds 
-                            ? new Date(p.createdAt.seconds * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
-                            : 'Récemment';
-
-                          return (
-                            <tr key={p.id} className="hover:bg-white/5 transition-colors">
-                              <td className="px-6 py-5">
-                                <p className="font-bold text-white uppercase italic text-xs">{p.boutiqueNom || 'Boutique'}</p>
-                                <p className="text-zinc-500 text-[10px] mt-0.5">{p.email || 'Email non fourni'}</p>
-                                {p.telephone && <p className="text-zinc-600 text-[9px]">Tél : {p.telephone}</p>}
-                              </td>
-
-                              <td className="px-6 py-5">
-                                <p className="text-white font-black uppercase text-xs italic">{p.plan || 'Forfait'}</p>
-                                <p className="text-brand-red font-black text-xs mt-0.5">{(Number(p.montant) || 0).toLocaleString()} FCFA</p>
-                              </td>
-
-                              <td className="px-6 py-5">
-                                {isPaytech ? (
-                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-lg text-[9px] font-black uppercase">
-                                    <ShieldCheck className="w-3 h-3" />
-                                    PayTech SN
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#1DC3E6]/10 border border-[#1DC3E6]/20 text-[#1DC3E6] rounded-lg text-[9px] font-black uppercase">
-                                    <Phone className="w-3 h-3" />
-                                    Direct {p.operateur || 'Wave/OM'}
-                                  </span>
-                                )}
-                              </td>
-
-                              <td className="px-6 py-5">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-mono text-zinc-300 text-xs font-bold">{p.reference || 'N/A'}</span>
-                                  {p.reference && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCopy(p.reference, p.id)}
-                                      className="text-zinc-600 hover:text-white transition-colors"
-                                    >
-                                      {copiedRefId === p.id ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-
-                              <td className="px-6 py-5 text-zinc-400 text-xs font-medium">
-                                {dateStr}
-                              </td>
-
-                              <td className="px-6 py-5">
-                                {isPending && (
-                                  <span className="px-2.5 py-1 bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded-lg text-[9px] font-black uppercase animate-pulse">
-                                    En Attente
-                                  </span>
-                                )}
-                                {isValidated && (
-                                  <span className="px-2.5 py-1 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-lg text-[9px] font-black uppercase">
-                                    {isPaytech ? 'Payé (PayTech)' : 'Validé Admin'}
-                                  </span>
-                                )}
-                                {isRejected && (
-                                  <span className="px-2.5 py-1 bg-red-500/10 border border-red-500/20 text-red-400 rounded-lg text-[9px] font-black uppercase">
-                                    Rejeté
-                                  </span>
-                                )}
-                              </td>
-
-                              <td className="px-6 py-5 text-right">
-                                {isPending ? (
-                                  <div className="flex items-center justify-end gap-2">
-                                    <button
-                                      disabled={actionLoadingId === p.id}
-                                      onClick={() => handleValidatePayment(p)}
-                                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[9px] font-black uppercase tracking-wider transition-all disabled:opacity-50 flex items-center gap-1 shadow-md shadow-emerald-600/20"
-                                    >
-                                      {actionLoadingId === p.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
-                                      Valider & Activer
-                                    </button>
-                                    <button
-                                      disabled={actionLoadingId === p.id}
-                                      onClick={() => handleRejectPayment(p.id)}
-                                      className="px-2.5 py-1.5 bg-zinc-800 hover:bg-red-500 text-zinc-400 hover:text-white rounded-xl text-[9px] font-bold uppercase transition-all"
-                                    >
-                                      Rejeter
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <span className="text-[10px] text-zinc-600 font-bold uppercase">
-                                    {isValidated ? 'Licence Active' : 'Terminé'}
-                                  </span>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* PayTech Gateway Live Monitoring & Logs Panel */}
-              <div className="bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-[3rem] p-8 space-y-6 shadow-2xl">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl flex items-center justify-center">
-                      <ShieldCheck className="w-5 h-5 text-emerald-400" />
-                    </div>
-                    <div>
-                      <h4 className="text-lg font-black text-white font-syne uppercase italic tracking-tighter">
-                        Monitoring & Logs PayTech SN
-                      </h4>
-                      <p className="text-zinc-500 text-[10px] font-bold uppercase tracking-widest mt-0.5">
-                        Suivi en temps réel des réponses API, handshakes opérateurs & statuts IPN
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                    <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest">Passerelle Active (SSL 256-bit)</span>
-                  </div>
-                </div>
-
-                <div className="bg-zinc-950 p-6 rounded-2xl border border-white/5 space-y-3 font-mono text-xs">
-                  <div className="flex items-center justify-between pb-3 border-b border-white/5 text-[10px] text-zinc-500 uppercase font-black">
-                    <span>Horodatage & Événement</span>
-                    <span>Statut Réponse</span>
-                  </div>
-                  {paymentsList.filter(p => p.methode === 'paytech').length === 0 ? (
-                    <div className="py-8 text-center text-zinc-600 font-sans text-xs uppercase font-bold">
-                      Aucun appel PayTech récent enregistré. Effectuez un test de paiement pour voir les logs API.
-                    </div>
-                  ) : (
-                    paymentsList.filter(p => p.methode === 'paytech').slice(0, 5).map((log, idx) => {
-                      const logDate = log.createdAt?.seconds 
-                        ? new Date(log.createdAt.seconds * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-                        : 'À l\'instant';
-                      return (
-                        <div key={idx} className="flex items-center justify-between py-2.5 border-b border-white/5 text-zinc-300">
-                          <div className="flex items-center gap-3">
-                            <span className="text-zinc-500 text-[10px]">{logDate}</span>
-                            <span className="px-2 py-0.5 bg-emerald-500/10 text-emerald-400 rounded text-[9px] font-bold">HTTP 200 OK</span>
-                            <span className="text-white font-bold">Débit {log.operateur} ({log.montant?.toLocaleString()} FCFA) - Réf: {log.reference}</span>
-                          </div>
-                          <span className="text-emerald-400 text-[10px] uppercase font-bold">SUCCESS</span>
-                        </div>
-                      );
-                    })
-                  )}
-                  {/* System handshake / IPN readiness log */}
-                  <div className="flex items-center justify-between py-2 text-zinc-500 text-[11px]">
-                    <div className="flex items-center gap-3">
-                      <span>[{new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})]</span>
-                      <span className="px-2 py-0.5 bg-blue-500/10 text-blue-400 rounded text-[9px] font-bold">IPN LISTENER</span>
-                      <span>Endpoint /api/paytech-ipn prêt et à l'écoute des webhooks de notification.</span>
-                    </div>
-                    <span className="text-blue-400 text-[10px] uppercase font-bold">ONLINE</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Licences Table */}
-              <div className="bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-[3rem] overflow-hidden shadow-2xl p-8 space-y-6">
-                <div className="flex justify-between items-center">
-                  <h4 className="text-xl font-black text-white font-syne uppercase italic tracking-tighter">
-                    Registre des Licences Commerçants ({boutiquesList.length})
-                  </h4>
-                  <span className="text-zinc-500 text-xs font-bold uppercase tracking-widest">
-                    Synchronisé Site & App Flutter
-                  </span>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead>
-                      <tr className="bg-zinc-950 text-[10px] font-black text-zinc-500 uppercase tracking-[0.3em]">
-                        <th className="px-6 py-4">Boutique & Propriétaire</th>
-                        <th className="px-6 py-4">Type de Licence / Plan</th>
-                        <th className="px-6 py-4">Statut Actuel</th>
-                        <th className="px-6 py-4">Date d'Expiration</th>
-                        <th className="px-6 py-4">Plateforme (Site / App)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {boutiquesList.map((b, idx) => {
-                        const expDate = b.date_expiration ? new Date(b.date_expiration) : new Date(Date.now() + 14 * 86400000);
-                        const isExpired = expDate < new Date();
-                        const planName = b.statut_licence || b.plan_type || b.plan_name || 'Essai 14 Jours';
-                        return (
-                          <tr key={idx} className="hover:bg-white/5 transition-colors">
-                            <td className="px-6 py-6">
-                              <p className="font-bold text-white uppercase italic">{b.nom_boutique || b.boutique_nom || 'Boutique Sans Nom'}</p>
-                              <p className="text-zinc-500 text-[10px] font-bold mt-0.5">{b.email || 'Email non renseigné'}</p>
-                            </td>
-                            <td className="px-6 py-6">
-                              <span className="px-3 py-1 bg-brand-red/10 border border-brand-red/20 text-brand-red text-[10px] font-black uppercase rounded-lg">
-                                {planName}
-                              </span>
-                            </td>
-                            <td className="px-6 py-6">
-                              <span className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase ${isExpired ? 'bg-red-500/10 text-red-500' : 'bg-emerald-500/10 text-emerald-500'}`}>
-                                {isExpired ? 'Expiré' : 'Actif'}
-                              </span>
-                            </td>
-                            <td className="px-6 py-6 text-zinc-300 text-xs font-bold">{expDate.toLocaleDateString()}</td>
-                            <td className="px-6 py-6 text-zinc-400 text-xs font-bold uppercase">
-                              <span className="px-2.5 py-1 bg-zinc-950 border border-white/5 rounded-lg text-[10px] text-zinc-300">
-                                Site & App Flutter
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeSubTab === 'messages' && (
-            <div className="bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-[3rem] p-10 space-y-6 shadow-2xl">
-              <h4 className="text-xl font-black text-white font-syne uppercase italic tracking-tighter">Messages & Logs système</h4>
-              <div className="space-y-4">
-                {[
-                  { time: "Il y a 5 min", type: "INFO", text: "Synchronisation réussie avec l'app Flutter pour boutique ID: X4g0..." },
-                  { time: "Il y a 22 min", type: "SUCCESS", text: "Nouvelle inscription licence découverte (Essai 14 jours)." },
-                  { time: "Il y a 1h", type: "INFO", text: "Vérification des politiques RLS Supabase OK." },
-                ].map((log, i) => (
-                  <div key={i} className="bg-zinc-950 p-5 rounded-2xl border border-white/5 flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                      <span className="px-3 py-1 bg-brand-red/10 text-brand-red font-black text-[9px] uppercase rounded-lg">{log.type}</span>
-                      <p className="text-white text-xs font-bold italic">{log.text}</p>
-                    </div>
-                    <span className="text-zinc-600 text-[10px] font-bold uppercase">{log.time}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {activeSubTab === 'connexions' && (
-            <div className="bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-[3rem] p-10 space-y-6 shadow-2xl">
-              <h4 className="text-xl font-black text-white font-syne uppercase italic tracking-tighter">Connexions Actives de l'Administrateur</h4>
-              <div className="bg-zinc-950 p-6 rounded-2xl border border-white/5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-white font-black text-sm uppercase italic">Admin Principal (deeloc2045@gmail.com)</p>
-                    <p className="text-zinc-500 text-[10px] font-bold uppercase tracking-widest mt-1">Session Web Active - Dakar, Sénégal</p>
-                  </div>
-                  <div className="flex items-center gap-2 bg-emerald-500/10 px-4 py-2 rounded-xl border border-emerald-500/20">
-                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                    <span className="text-[10px] font-black text-emerald-500 uppercase">Connecté maintenant</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
-
 const CustomerDashboard = ({ userData, onLogout, onOpenPricing }: { userData: any, onLogout: () => void, onOpenPricing: () => void }) => {
-  const isAdmin = isSuperAdminUser(userData);
-  const [activeTab, setActiveTab] = useState(isAdmin ? 'utilisateurs' : 'licences');
+  const [activeTab, setActiveTab] = useState('licences');
   const [settingsTab, setSettingsTab] = useState<'shop' | 'account'>('shop');
   const [isOnline, setIsOnline] = useState(window.navigator.onLine);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -3025,13 +2434,7 @@ const CustomerDashboard = ({ userData, onLogout, onOpenPricing }: { userData: an
     };
   }, [userData]);
 
-  const sidebarItems = isAdmin ? [
-    { id: 'utilisateurs', label: 'Utilisateurs Site', icon: Users },
-    { id: 'flutter', label: 'App Flutter', icon: Smartphone },
-    { id: 'abonnements', label: 'Abonnements', icon: CardIcon },
-    { id: 'messages', label: 'Messages & Logs', icon: ShieldCheck },
-    { id: 'connexions', label: 'Connexions', icon: History },
-  ] : [
+  const sidebarItems = [
     { id: 'maison', label: 'Maison', icon: Home },
     { id: 'licences', label: 'Licences', icon: CardIcon },
     { id: 'magasin', label: 'Magasin', icon: Store },
@@ -3147,10 +2550,6 @@ const CustomerDashboard = ({ userData, onLogout, onOpenPricing }: { userData: an
 
         {/* Content Area */}
         <div className="flex-1 overflow-y-auto p-12 space-y-12">
-          {isAdmin ? (
-            <AdminTab activeSubTab={activeTab} />
-          ) : (
-            <>
               {activeTab === 'licences' && (
             <div className="space-y-10">
               {/* Info Banner */}
@@ -3781,8 +3180,6 @@ const CustomerDashboard = ({ userData, onLogout, onOpenPricing }: { userData: an
               </div>
             </div>
           )}
-            </>
-          )}
         </div>
 
         {/* Dashboard Footer */}
@@ -3849,7 +3246,7 @@ export default function App() {
             ? {
                 id: supaUser.id,
                 nom_boutique: 'Momël POS Administration',
-                email: supaUser.email || SUPER_ADMIN_EMAIL,
+                email: supaUser.email || '',
                 telephone: supaUser.user_metadata?.telephone || supaUser.phone || '',
                 secteur_activite: 'administration',
                 role: 'super_admin',
@@ -3919,6 +3316,7 @@ export default function App() {
   }, []);
 
   const [pathname, setPathname] = useState(() => window.location.pathname);
+  const [admin2faVerified, setAdmin2faVerified] = useState(false);
 
   useEffect(() => {
     const onPopState = () => setPathname(window.location.pathname);
@@ -3926,6 +3324,9 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  const cleanPathname = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  const isPredictableAdminPath = /^\/(admin(\/.*)?|login-admin(\/.*)?|dashboard(\/.*)?|wp-admin(\/.*)?)$/i.test(cleanPathname);
+  const isSecretAdminPath = cleanPathname === ADMIN_SECRET_PATH.toLowerCase();
   const legalPageType = getLegalTypeFromPath(pathname);
 
   const navigateHome = () => {
@@ -3942,6 +3343,57 @@ export default function App() {
   const handleLogout = async () => {
     await supabase.auth.signOut();
   };
+
+  if (isPredictableAdminPath) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-white flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <h1 className="text-5xl font-black font-syne tracking-tighter">404</h1>
+        <p className="text-zinc-400 text-sm">Page introuvable.</p>
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            navigateHome();
+          }}
+          className="px-6 py-3 bg-zinc-900 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest hover:border-brand-red transition-colors"
+        >
+          Retour à l'accueil
+        </a>
+      </div>
+    );
+  }
+
+  if (isSecretAdminPath) {
+    const isAdminSession = Boolean(user && (isSuperAdminUser(user) || isSuperAdminUser(userData)));
+    return (
+      <Suspense
+        fallback={
+          <div className="h-screen bg-zinc-950 flex items-center justify-center">
+            <Loader2 className="w-12 h-12 text-brand-red animate-spin" />
+          </div>
+        }
+      >
+        {isAdminSession && admin2faVerified ? (
+          <AdminPanel
+            adminUser={{ id: user?.id, email: user?.email }}
+            onLogout={async () => {
+              setAdmin2faVerified(false);
+              await handleLogout();
+            }}
+            onBackHome={navigateHome}
+          />
+        ) : (
+          <AdminLoginGate
+            onAdminVerified={(verified) => {
+              setUser((prev: any) => prev || verified);
+              setAdmin2faVerified(true);
+            }}
+            onSendOtpEmail={sendEmailViaSpaceship}
+          />
+        )}
+      </Suspense>
+    );
+  }
 
   if (legalPageType) {
     return (
