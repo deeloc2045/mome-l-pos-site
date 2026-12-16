@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import nodemailer from 'nodemailer';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -347,9 +348,15 @@ async function startServer() {
       const rawEnv = (process.env.PAYTECH_ENV || req.body.env || 'prod').toString().toLowerCase();
       const env = (rawEnv === 'test') ? 'test' : 'prod';
 
+      const SERVER_PLAN_PRICES: Record<string, { price: number; label: string }> = {
+        mensuel: { price: 8000, label: 'Abonnement Mensuel Momël POS' },
+        annuel: { price: 80000, label: 'Abonnement Annuel Momël POS' },
+        vie: { price: 120000, label: 'Licence à Vie Momël POS' },
+      };
+
       const {
+        plan,
         item_name,
-        item_price,
         ref_command,
         command_name,
         custom_field,
@@ -358,15 +365,11 @@ async function startServer() {
         target_payment
       } = req.body || {};
 
-      if (
-        typeof item_name !== 'string' ||
-        item_name.length === 0 ||
-        item_name.length > 160 ||
-        (typeof item_price !== 'number' && typeof item_price !== 'string') ||
-        Number(item_price) <= 0 ||
-        !Number.isFinite(Number(item_price))
-      ) {
-        return res.status(400).json({ success: -1, error: 'Payload paiement invalide.' });
+      const normalizedPlan = typeof plan === 'string' ? plan.toLowerCase().trim() : '';
+      const serverPlan = SERVER_PLAN_PRICES[normalizedPlan];
+
+      if (!serverPlan) {
+        return res.status(400).json({ success: -1, error: 'Forfait invalide ou non reconnu.' });
       }
 
       // Extract public HTTPS base URL for IPN and redirects
@@ -378,16 +381,16 @@ async function startServer() {
         baseHttpsUrl = `https://${host}`;
       }
 
-      const numericPrice = Math.round(Number(item_price)) || 8000;
+      const numericPrice = serverPlan.price;
       const cleanRefCommand = (ref_command || `CMD-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`).replace(/[^a-zA-Z0-9_-]/g, '');
 
-      // Construct PayTech API compliant body
+      // Construct PayTech API compliant body (authoritative server price)
       const payload: Record<string, any> = {
-        item_name: String(item_name || 'Abonnement Momël POS'),
+        item_name: serverPlan.label,
         item_price: numericPrice,
         currency: 'XOF',
         ref_command: cleanRefCommand,
-        command_name: String(command_name || `Abonnement Momël POS - ${item_name || 'Licence'}`),
+        command_name: String(command_name || `${serverPlan.label} (${String(item_name || '')})`),
         env,
       };
 
@@ -455,11 +458,33 @@ async function startServer() {
     }
   });
 
-  // PayTech IPN Webhook endpoint
+  // PayTech IPN Webhook endpoint with SHA-256 signature verification
   app.post('/api/paytech-ipn', async (req, res) => {
     try {
-      console.log('Received PayTech IPN Notification:', req.body);
-      return res.status(200).send('IPN Received');
+      const apiKey = (process.env.PAYTECH_API_KEY || '').trim();
+      const apiSecret = (process.env.PAYTECH_API_SECRET || '').trim();
+      const { api_key_sha256, api_secret_sha256 } = req.body || {};
+
+      if (!apiKey || !apiSecret || typeof api_key_sha256 !== 'string' || typeof api_secret_sha256 !== 'string') {
+        return res.status(403).send('Forbidden: invalid IPN signature');
+      }
+
+      const expectedKeyHash = crypto.createHash('sha256').update(apiKey).digest('hex');
+      const expectedSecretHash = crypto.createHash('sha256').update(apiSecret).digest('hex');
+
+      const keyMatch =
+        api_key_sha256.length === expectedKeyHash.length &&
+        crypto.timingSafeEqual(Buffer.from(api_key_sha256), Buffer.from(expectedKeyHash));
+      const secretMatch =
+        api_secret_sha256.length === expectedSecretHash.length &&
+        crypto.timingSafeEqual(Buffer.from(api_secret_sha256), Buffer.from(expectedSecretHash));
+
+      if (!keyMatch || !secretMatch) {
+        await recordAuditLog(getClientIp(req), 'IPN_SIGNATURE_FAILED', 'Signature PayTech IPN invalide');
+        return res.status(403).send('Forbidden: signature mismatch');
+      }
+
+      return res.status(200).send('IPN Verified');
     } catch (err: any) {
       console.error('PayTech IPN error:', err);
       return res.status(500).send('IPN Error');

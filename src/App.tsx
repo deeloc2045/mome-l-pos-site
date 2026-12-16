@@ -828,9 +828,6 @@ const RegistrationModal = ({ isOpen, onClose, initialPlan = 'essai' }: { isOpen:
     setPaytechStatusMsg('Connexion sécurisée aux serveurs PayTech SN (Mode Live)...');
 
     try {
-      const apiKey = (import.meta.env as any).VITE_PAYTECH_API_KEY || (import.meta.env as any).PAYTECH_API_KEY || '';
-      const apiSecret = (import.meta.env as any).VITE_PAYTECH_API_SECRET || (import.meta.env as any).PAYTECH_API_SECRET || '';
-
       const user = currentUser;
       const planData = PLAN_INFO[selectedPlan] || PLAN_INFO.mensuel;
       const ptRef = `CMD-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -861,8 +858,8 @@ const RegistrationModal = ({ isOpen, onClose, initialPlan = 'essai' }: { isOpen:
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            plan: selectedPlan,
             item_name: planData.label,
-            item_price: Math.round(Number(planData.price)),
             ref_command: ptRef,
             command_name: `Abonnement Momël POS - ${planData.label} (${targetName})`,
             env: 'prod',
@@ -879,44 +876,6 @@ const RegistrationModal = ({ isOpen, onClose, initialPlan = 'essai' }: { isOpen:
           failureReason = Array.isArray(backendJson.message) ? backendJson.message.join(' ') : String(backendJson.message);
         } else if (backendJson?.error) {
           failureReason = typeof backendJson.error === 'string' ? backendJson.error : JSON.stringify(backendJson.error);
-        } else if (apiKey && apiSecret) {
-          // Direct client call fallback to PayTech
-          const directPayload: Record<string, any> = {
-            item_name: planData.label,
-            item_price: Math.round(Number(planData.price)),
-            currency: 'XOF',
-            ref_command: ptRef,
-            command_name: `Abonnement Momël POS - ${planData.label} (${targetName})`,
-            env: 'prod',
-            custom_field: JSON.stringify({ boutiqueId: targetBoutiqueId, email: targetEmail, plan: selectedPlan })
-          };
-          if (isHttps) {
-            directPayload.ipn_url = `${window.location.origin}/api/paytech-ipn`;
-            directPayload.success_url = successReturnUrl;
-            directPayload.cancel_url = cancelReturnUrl;
-          }
-          if (chosenTargetPayment) {
-            directPayload.target_payment = chosenTargetPayment;
-          }
-
-          const res = await fetch('https://paytech.sn/api/payment/request-payment', {
-            method: 'POST',
-            headers: {
-              'API_KEY': apiKey.trim(),
-              'API_SECRET': apiSecret.trim(),
-              'Content-Type': 'application/json',
-              'Accept': 'application/json'
-            },
-            body: JSON.stringify(directPayload)
-          });
-          const jsonRes = await res.json();
-          if (jsonRes?.success === 1 && (jsonRes?.redirect_url || jsonRes?.redirectUrl)) {
-            paytechRedirectUrl = jsonRes.redirect_url || jsonRes.redirectUrl;
-          } else if (jsonRes?.message) {
-            failureReason = Array.isArray(jsonRes.message) ? jsonRes.message.join(' ') : String(jsonRes.message);
-          } else if (jsonRes?.error) {
-            failureReason = typeof jsonRes.error === 'string' ? jsonRes.error : JSON.stringify(jsonRes.error);
-          }
         }
       } catch (apiErr: any) {
         failureReason = apiErr?.message || 'Erreur réseau vers PayTech';
@@ -2583,57 +2542,6 @@ const CustomerDashboard = ({ userData, onLogout, onOpenPricing }: { userData: an
 
               {/* Licences Table */}
               <div className="bg-zinc-900/40 backdrop-blur-md border border-white/5 rounded-[3rem] overflow-hidden shadow-2xl">
-                {/* Simulation Tools (Visible in Dev/In-App Simulation) */}
-                <div className="px-10 py-6 bg-emerald-500/5 border-b border-white/5 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-emerald-500/20 rounded-lg flex items-center justify-center">
-                      <Zap className="w-4 h-4 text-emerald-500" />
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest leading-none">Simulation In-App</p>
-                      <p className="text-[8px] font-bold text-zinc-500 uppercase tracking-tighter mt-1 italic">Modifier l'état de licence instantanément</p>
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <button 
-                      onClick={async () => {
-                        const expiredDate = new Date();
-                        expiredDate.setDate(expiredDate.getDate() - 1);
-                        if (userData?.id) {
-                          await supabase.from('boutiques').update({
-                            date_expiration: expiredDate.toISOString(),
-                            statut_licence: 'expire',
-                            active: false,
-                            updated_at: new Date().toISOString(),
-                          }).eq('id', userData.id);
-                        }
-                      }}
-                      className="px-4 py-2 bg-zinc-950 border border-white/5 hover:border-brand-red text-[8px] font-black text-zinc-500 hover:text-brand-red uppercase rounded-xl transition-all"
-                    >
-                      Forcer Expiration
-                    </button>
-                    <button 
-                      onClick={async () => {
-                        const futureDate = new Date();
-                        futureDate.setDate(futureDate.getDate() + 365);
-                        if (userData?.id) {
-                          await supabase.from('boutiques').update({
-                            date_expiration: futureDate.toISOString(),
-                            statut_licence: 'actif',
-                            plan_type: 'annuel',
-                            plan_name: 'Abonnement Annuel',
-                            active: true,
-                            updated_at: new Date().toISOString(),
-                          }).eq('id', userData.id);
-                        }
-                      }}
-                      className="px-4 py-2 bg-zinc-950 border border-white/5 hover:border-emerald-500 text-[8px] font-black text-zinc-500 hover:text-emerald-500 uppercase rounded-xl transition-all"
-                    >
-                      Activer Annuel
-                    </button>
-                  </div>
-                </div>
-
                 <div className="p-10 border-b border-white/5 flex flex-col md:flex-row justify-between items-center gap-6">
                   <div className="relative w-full max-w-sm group">
                     <Store className="absolute left-6 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-600 group-focus-within:text-brand-red transition-colors" />
